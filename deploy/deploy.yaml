@@ -3,19 +3,26 @@ kind: Deployment
 metadata:
   name: todo-app
   labels:
-    app: nginx
+    app: todo-app
 spec:
-  replicas: 3
+  replicas: 2
   selector:
     matchLabels:
-      app: nginx
+      app: todo-app
   template:
     metadata:
       labels:
-        app: nginx
+        app: todo-app
     spec:
       containers:
       - name: todo
-        image: abhishekf5/todo-app:v1
+        image: gowdamohan2/cicd-e2e:latest
         ports:
         - containerPort: 8000
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "250m"

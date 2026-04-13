@@ -1,67 +1,76 @@
 pipeline {
-    
-    agent any 
-    
+
+    agent any
+
     environment {
-        IMAGE_TAG = "${BUILD_NUMBER}"
+        DOCKER_IMAGE     = "gowdamohan2/cicd-e2e"
+        IMAGE_TAG        = "${BUILD_NUMBER}"
+        GIT_REPO         = "https://github.com/Gowdamohan2/jenkins-end-to-end-ci-cd.git"
+        GIT_CREDENTIALS  = "github-credentials"
+        DOCKER_CREDENTIALS = "dockerhub-credentials"
     }
-    
+
     stages {
-        
-        stage('Checkout'){
-           steps {
-                git credentialsId: 'f87a34a8-0e09-45e7-b9cf-6dc68feac670', 
-                url: 'https://github.com/iam-veeramalla/cicd-end-to-end',
-                branch: 'main'
-           }
+
+        stage('Checkout App Source') {
+            steps {
+                git credentialsId: "${GIT_CREDENTIALS}",
+                    url: "${GIT_REPO}",
+                    branch: 'main'
+            }
         }
 
-        stage('Build Docker'){
-            steps{
-                script{
-                    sh '''
-                    echo 'Buid Docker Image'
-                    docker build -t abhishekf5/cicd-e2e:${BUILD_NUMBER} .
-                    '''
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    sh "docker build -t ${DOCKER_IMAGE}:${IMAGE_TAG} ."
+                    sh "docker tag ${DOCKER_IMAGE}:${IMAGE_TAG} ${DOCKER_IMAGE}:latest"
                 }
             }
         }
 
-        stage('Push the artifacts'){
-           steps{
-                script{
-                    sh '''
-                    echo 'Push to Repo'
-                    docker push abhishekf5/cicd-e2e:${BUILD_NUMBER}
-                    '''
+        stage('Push Docker Image') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: "${DOCKER_CREDENTIALS}",
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh """
+                        echo "\$DOCKER_PASS" | docker login -u "\$DOCKER_USER" --password-stdin
+                        docker push ${DOCKER_IMAGE}:${IMAGE_TAG}
+                        docker push ${DOCKER_IMAGE}:latest
+                    """
                 }
             }
         }
-        
-        stage('Checkout K8S manifest SCM'){
+
+        stage('Update K8S Manifest & Push') {
             steps {
-                git credentialsId: 'f87a34a8-0e09-45e7-b9cf-6dc68feac670', 
-                url: 'https://github.com/iam-veeramalla/cicd-demo-manifests-repo.git',
-                branch: 'main'
-            }
-        }
-        
-        stage('Update K8S manifest & push to Repo'){
-            steps {
-                script{
-                    withCredentials([usernamePassword(credentialsId: 'f87a34a8-0e09-45e7-b9cf-6dc68feac670', passwordVariable: 'GIT_PASSWORD', usernameVariable: 'GIT_USERNAME')]) {
-                        sh '''
-                        cat deploy.yaml
-                        sed -i '' "s/32/${BUILD_NUMBER}/g" deploy.yaml
-                        cat deploy.yaml
-                        git add deploy.yaml
-                        git commit -m 'Updated the deploy yaml | Jenkins Pipeline'
-                        git remote -v
-                        git push https://github.com/iam-veeramalla/cicd-demo-manifests-repo.git HEAD:main
-                        '''                        
-                    }
+                withCredentials([usernamePassword(
+                    credentialsId: "${GIT_CREDENTIALS}",
+                    usernameVariable: 'GIT_USER',
+                    passwordVariable: 'GIT_PASS'
+                )]) {
+                    sh """
+                        sed -i "s|image: ${DOCKER_IMAGE}:.*|image: ${DOCKER_IMAGE}:${IMAGE_TAG}|g" deploy/deploy.yaml
+                        git config user.email "jenkins@ci.local"
+                        git config user.name "Jenkins"
+                        git add deploy/deploy.yaml
+                        git commit -m "ci: update image tag to ${IMAGE_TAG} [skip ci]"
+                        git push https://\${GIT_USER}:\${GIT_PASS}@github.com/Gowdamohan2/jenkins-end-to-end-ci-cd.git HEAD:main
+                    """
                 }
             }
+        }
+    }
+
+    post {
+        success {
+            echo "✅ Build ${BUILD_NUMBER} pushed. ArgoCD will sync automatically."
+        }
+        failure {
+            echo "❌ Pipeline failed at build ${BUILD_NUMBER}."
         }
     }
 }
