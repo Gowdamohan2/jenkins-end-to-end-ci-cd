@@ -14,8 +14,7 @@ pipeline {
 
         stage('Checkout App Source') {
             steps {
-                git credentialsId: "${GIT_CREDENTIALS}",
-                    url: "${GIT_REPO}",
+                git url: "${GIT_REPO}",
                     branch: 'main'
             }
         }
