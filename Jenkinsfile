@@ -67,10 +67,10 @@ pipeline {
 
     post {
         success {
-            echo "✅ Build ${BUILD_NUMBER} pushed. ArgoCD will sync automatically."
+            echo " Build ${BUILD_NUMBER} pushed. ArgoCD will sync automatically."
         }
         failure {
-            echo "❌ Pipeline failed at build ${BUILD_NUMBER}."
+            echo " Pipeline failed at build ${BUILD_NUMBER}."
         }
     }
 }
